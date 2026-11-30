@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>クレジット売上 税率別集計ツール</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; }
+.container { max-width: 900px; margin: 0 auto; padding: 2rem 1rem; }
+h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+.subtitle { font-size: 13px; color: #666; margin-bottom: 2rem; }
+.card { background: #fff; border-radius: 12px; border: 1px solid #e0e0e0; padding: 1.5rem; margin-bottom: 1.5rem; }
+.manual { background: #f8f9fa; }
+.manual h2 { font-size: 15px; font-weight: 600; margin-bottom: 1rem; }
+.manual p { font-size: 13px; line-height: 1.8; color: #444; }
+.manual ul { font-size: 13px; line-height: 1.8; color: #444; margin: 6px 0 12px 1.2rem; }
+.manual .step { font-weight: 600; margin-top: 16px; margin-bottom: 4px; font-size: 13px; }
+.manual .warn { color: #c00; font-size: 13px; margin-top: 6px; }
+label { font-size: 13px; color: #666; display: block; margin-bottom: 6px; }
+input[type="month"] { font-size: 14px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; outline: none; }
+input[type="month"]:focus { border-color: #1F3864; }
+.dropzone { border: 2px dashed #ccc; border-radius: 12px; padding: 2.5rem; text-align: center; cursor: pointer; margin: 1rem 0; transition: all 0.2s; }
+.dropzone:hover, .dropzone.active { border-color: #1F3864; background: #f0f4ff; }
+.dropzone-icon { font-size: 40px; margin-bottom: 8px; }
+.dropzone p { font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+.dropzone small { font-size: 12px; color: #888; }
+.file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+.file-tag { background: #f0f0f0; border-radius: 6px; padding: 3px 10px; font-size: 12px; }
+.file-tag.settlement { background: #e6f0ff; color: #1F3864; }
+.btn { width: 100%; padding: 12px; font-size: 15px; font-weight: 600; background: #1F3864; color: #fff; border: none; border-radius: 10px; cursor: pointer; transition: background 0.2s; }
+.btn:hover { background: #2E75B6; }
+.btn:disabled { background: #ccc; cursor: not-allowed; }
+.btn-row { display: flex; gap: 10px; margin-top: 12px; }
+.btn-secondary { flex: 1; padding: 10px; font-size: 13px; font-weight: 600; background: #fff; color: #1F3864; border: 1px solid #1F3864; border-radius: 10px; cursor: pointer; transition: background 0.2s; }
+.btn-secondary:hover { background: #f0f4ff; }
+.btn-secondary:disabled { color: #aaa; border-color: #ccc; cursor: not-allowed; }
+.debug { font-size: 12px; color: #888; font-family: monospace; white-space: pre-wrap; margin-top: 1rem; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+.summary-card { background: #f8f9fa; border-radius: 10px; padding: 1rem; }
+.summary-card .label { font-size: 12px; color: #666; margin-bottom: 4px; }
+.summary-card .value { font-size: 22px; font-weight: 600; color: #1F3864; }
+.summary-card.warn-card { background: #fff3e0; }
+.summary-card.warn-card .value { color: #c06b00; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; padding: 10px 12px; font-size: 12px; font-weight: 600; color: #666; border-bottom: 2px solid #eee; }
+th:not(:first-child) { text-align: right; }
+td { padding: 12px; border-bottom: 1px solid #f0f0f0; }
+td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+tr:nth-child(even) { background: #fafafa; }
+.total-row { background: #EBF3FB !important; font-weight: 600; }
+.result-header { padding: 1rem 1.25rem; border-bottom: 1px solid #eee; }
+.result-header h2 { font-size: 16px; font-weight: 600; }
+.result-header p { font-size: 12px; color: #888; margin-top: 2px; }
+.warning-card { background: #fff8ed; border: 1px solid #f0c674; }
+.warning-card h2 { font-size: 15px; font-weight: 600; color: #a05a00; margin-bottom: 4px; }
+.warning-card p.lead { font-size: 13px; color: #7a4a00; margin-bottom: 1rem; }
+.warning-table th { color: #a05a00; }
+.warning-table td:first-child, .warning-table th:first-child { text-align: left; }
+.info-card { background: #eef6ff; border: 1px solid #bcd8f7; }
+.info-card h2 { font-size: 15px; font-weight: 600; color: #1F3864; margin-bottom: 4px; }
+.info-card p.lead { font-size: 13px; color: #2a4a6b; margin-bottom: 1rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>💳 クレジット売上 税率別集計ツール</h1>
+  <p class="subtitle">BカートのCSV（クレジット決済分）をドロップして、8%/10%の税率別に集計できます</p>
+
+  <!-- 使い方マニュアル -->
+  <div class="card manual">
+    <h2>📋 使い方・抽出ルール</h2>
+
+    <p class="step">【STEP 1｜BカートでCSVをダウンロード】</p>
+    <p>受注管理 → 配送情報タブ → 以下の条件で絞り込み</p>
+    <ul>
+      <li>決済方法：クレジット</li>
+      <li>対応状況：集計に含めたいステータスにチェックしてから抽出（本ツール側では対応状況による絞り込みは行わず、CSVに入っている行はすべて集計します）</li>
+    </ul>
+    <p>「★ナゴミヤ月末用CSV」をダウンロード（500件ずつ複数ファイルになる場合あり・全部DL）。必要であれば、同じ月の「決済CSV」（SENDPOINT列に受注番号が入っているファイル）も一緒にドロップできます（任意）。</p>
+    <p class="warn">⚠️ CSVはExcelで開かないこと（データが壊れます。万一壊れていても、本ツールは受注総額ベースで集計するため合計金額はズレません。該当注文は「税率不明」として警告表示されます）</p>
+
+    <p class="step">【STEP 2｜ツールで集計】</p>
+    <ul>
+      <li>対象年月を選択（表示ラベルとファイル名に使用）</li>
+      <li>ダウンロードしたCSVを全部ドロップ（複数同時OK。月末用CSVと決済CSVを混ぜてドロップしてOK、自動判別します）</li>
+      <li>「集計を実行」ボタンを押す</li>
+    </ul>
+
+    <p class="step">【集計ロジック】</p>
+    <ul>
+      <li>同一受注番号の複数行（商品ごとの明細行）は1件に統合してから集計します。</li>
+      <li><strong>納品日による絞り込みは行いません。</strong>月末用CSVに入っている受注番号（重複除去後）はすべて集計対象です。12月納品でも当月決済済みであれば含みます。</li>
+      <li><strong>売上合計（税込）は「受注総額」列の合計</strong>を正として計算します。「税率別受注総額」列はあくまで8%/10%の内訳を知るためのもので、売上合計自体には使いません。送料・資材費もすでに受注総額に含まれているため、別途加算はしません（二重計上防止）。</li>
+      <li>「税率別受注総額」列が読み取れない、または8%分＋10%分の合計が「受注総額」と一致しない注文は、金額は合計に含めたうえで<strong>「税率不明」として別枠に集計・警告表示</strong>します（Excelでの文字化け等が原因で起こります）。</li>
+      <li>納品日は「2026-11-09」形式・「2026/11/6」形式のどちらでも読み取り、納品月ごとの件数・金額の内訳を表示します。</li>
+      <li><strong>CSVを手作業で削除する必要はありません。</strong>先月決済済みの行は、下の「前月の決済CSV」欄に前月の決済CSVをドロップすると、その受注番号を自動で除外します（除外した受注番号・件数も表示）。</li>
+      <li><strong>決済CSV（SENDPOINT列＝受注番号）を一緒にアップロードした場合</strong>、その受注番号にある注文だけを集計対象にします。月末用CSVと決済CSVの不一致（片方にしかない受注・金額が違う受注）は警告として一覧表示します。</li>
+    </ul>
+  </div>
+
+  <!-- 集計ツール -->
+  <div class="card">
+    <label>対象年月（表示ラベル・ファイル名用）</label>
+    <input type="month" id="targetMonth">
+
+    <div class="dropzone" id="dropzone">
+      <div class="dropzone-icon">📂</div>
+      <p>CSVファイルをここにドロップ</p>
+      <small>月末用CSV・決済CSV混在OK｜複数ファイル同時OK｜クリックして選択も可</small>
+      <input type="file" id="fileInput" accept=".csv" multiple style="display:none;">
+    </div>
+
+    <div class="file-list" id="fileList"></div>
+
+    <div class="dropzone" id="prevDropzone" style="padding:1.2rem;">
+      <p>（任意）前月の決済CSVをここにドロップ</p>
+      <small>ここに入れた決済CSV（SENDPOINT列）にある受注番号は、先月決済済みとして自動で集計から除外します</small>
+      <input type="file" id="prevFileInput" accept=".csv" multiple style="display:none;">
+    </div>
+    <div class="file-list" id="prevFileList"></div>
+
+    <button class="btn" id="runBtn" onclick="runAggregation()" disabled>集計を実行</button>
+    <div class="debug" id="debugArea"></div>
+  </div>
+
+  <div id="resultArea"></div>
+  <div class="btn-row" id="downloadRow" style="display:none;">
+    <button class="btn-secondary" id="downloadCsvBtn" onclick="downloadMergedCsv()">📄 重複除去CSVをダウンロード</button>
+    <button class="btn-secondary" id="downloadExcelBtn" onclick="downloadExcelReport()">📊 Excel（税率別）をダウンロード</button>
+  </div>
+</div>
+
+<script>
+const TARGET_PAYMENTS = ['クレジット'];
+// 集計から除外する会員ID（北條製餡・吉川食品・矢野食品＝メーカー向け注文のため売上集計に含めない）
+const EXCLUDED_MEMBER_IDS = ['14913', '14914', '14915'];
+// 決済CSVの受注番号列
+const SETTLEMENT_ORDER_COL = 'SENDPOINT';
+// 決済CSVの金額列（候補。見つかった最初のものを使用）
+const SETTLEMENT_AMOUNT_CANDIDATES = ['決済金額', '入金額', '請求金額', '受注金額', 'ご請求金額', '取引金額', '金額'];
+
+let loadedFiles = [];
+let lastFiltered = [];   // 直近の集計に使った行（ダウンロード用）
+let lastSummary = null;  // 直近の決済方法別サマリー（Excel用）
+let lastYearMonth = { year: '', month: '' };
+let lastDiffs = { missingSettlement: [], missingMonthEnd: [], amountMismatch: [] };
+
+const now = new Date();
+document.getElementById('targetMonth').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('active'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('active'));
+dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.classList.remove('active'); handleFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+let loadedPrevFiles = [];
+const prevDropzone = document.getElementById('prevDropzone');
+const prevFileInput = document.getElementById('prevFileInput');
+prevDropzone.addEventListener('click', () => prevFileInput.click());
+prevDropzone.addEventListener('dragover', e => { e.preventDefault(); prevDropzone.classList.add('active'); });
+prevDropzone.addEventListener('dragleave', () => prevDropzone.classList.remove('active'));
+prevDropzone.addEventListener('drop', e => { e.preventDefault(); prevDropzone.classList.remove('active'); handlePrevFiles(e.dataTransfer.files); });
+prevFileInput.addEventListener('change', e => handlePrevFiles(e.target.files));
+function handlePrevFiles(files) {
+  loadedPrevFiles = Array.from(files);
+  document.getElementById('prevFileList').innerHTML = loadedPrevFiles.map(f =>
+    `<span class="file-tag settlement">📄 前月決済: ${f.name}</span>`
+  ).join('');
+}
+
+function handleFiles(files) {
+  loadedFiles = Array.from(files);
+  document.getElementById('fileList').innerHTML = loadedFiles.map(f =>
+    `<span class="file-tag">📄 ${f.name}</span>`
+  ).join('');
+  document.getElementById('runBtn').disabled = loadedFiles.length === 0;
+}
+
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const buf = e.target.result;
+      const bytes = new Uint8Array(buf);
+      if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+        resolve(new TextDecoder('utf-8').decode(buf)); return;
+      }
+      try {
+        const sjis = new TextDecoder('shift-jis').decode(buf);
+        if (/[ぁ-んァ-ン一-龯]/.test(sjis)) { resolve(sjis); return; }
+      } catch(e) {}
+      resolve(new TextDecoder('utf-8').decode(buf));
+    };
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function parseCSV(text) {
+  const rows = [];
+  let i = 0;
+  const len = text.length;
+
+  function parseRow() {
+    const fields = [];
+    while (i < len) {
+      if (text[i] === '"') {
+        i++;
+        let field = '';
+        while (i < len) {
+          if (text[i] === '"' && text[i+1] === '"') { field += '"'; i += 2; }
+          else if (text[i] === '"') { i++; break; }
+          else { field += text[i++]; }
+        }
+        fields.push(field.trim());
+        if (i < len && text[i] === ',') i++;
+        else break;
+      } else {
+        let field = '';
+        while (i < len && text[i] !== ',' && text[i] !== '\n' && text[i] !== '\r') {
+          field += text[i++];
+        }
+        fields.push(field.trim());
+        if (i < len && text[i] === ',') i++;
+        else break;
+      }
+    }
+    while (i < len && (text[i] === '\n' || text[i] === '\r')) i++;
+    return fields;
+  }
+
+  const headers = parseRow();
+  while (i < len) {
+    if (text[i] === '\n' || text[i] === '\r') { i++; continue; }
+    const vals = parseRow();
+    if (vals.length === 0 || (vals.length === 1 && vals[0] === '')) continue;
+    const obj = {};
+    headers.forEach((h, j) => { obj[h] = vals[j] !== undefined ? vals[j] : ''; });
+    rows.push(obj);
+  }
+  return { headers, rows };
+}
+
+// 「税率別受注総額」列(例: "8:12345" / "10:678")から税込8%分・10%分をそのまま加算で取り出す。
+// パターンに一致しない行（Excelで時刻等に文字化けした場合など）は 0,0 / matchedAny:false を返す。
+function parseTaxRaw(val) {
+  let t8 = 0, t10 = 0, matchedAny = false;
+  if (!val) return { t8: 0, t10: 0, matchedAny: false };
+  String(val).split(/[\r\n,]+/).forEach(part => {
+    part = part.trim();
+    if (!part) return;
+    if (part.startsWith('10:')) { const n = parseFloat(part.substring(3)); if (!isNaN(n)) { t10 += n; matchedAny = true; } }
+    else if (part.startsWith('8:')) { const n = parseFloat(part.substring(2)); if (!isNaN(n)) { t8 += n; matchedAny = true; } }
+  });
+  return { t8, t10, matchedAny };
+}
+
+function parseAmount(val) {
+  const n = parseInt(String(val == null ? '' : val).replace(/[^\d-]/g, ''), 10);
+  return isNaN(n) ? 0 : n;
+}
+
+// 「2026-11-09」「2026-11-09 12:00:00」「2026/11/6」「2026/11/6 12:00」いずれの形式でも
+// "YYYY-MM" の納品月文字列を返す。読み取れない場合は空文字。
+function parseDeliveryMonth(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  const datePart = s.split(' ')[0];
+  const sep = datePart.includes('/') ? '/' : (datePart.includes('-') ? '-' : null);
+  if (!sep) return '';
+  const parts = datePart.split(sep);
+  if (parts.length < 2 || !parts[0] || !parts[1]) return '';
+  const y = parts[0];
+  const m = parts[1].padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+const fmt = n => '¥' + Math.round(n).toLocaleString();
+
+function pickSettlementAmountCol(headers) {
+  return SETTLEMENT_AMOUNT_CANDIDATES.find(c => headers.includes(c)) ||
+    headers.find(h => h.includes('金額') && h !== SETTLEMENT_ORDER_COL);
+}
+
+async function runAggregation() {
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  btn.textContent = '集計中...';
+  document.getElementById('resultArea').innerHTML = '';
+  document.getElementById('debugArea').textContent = '';
+
+  const monthVal = document.getElementById('targetMonth').value;
+  const [year, month] = monthVal.split('-');
+
+  let allRows = [];
+  const settlementMap = new Map(); // 受注番号 -> 決済金額(number|null)
+  let settlementFileCount = 0;
+
+  for (const file of loadedFiles) {
+    const text = await readFileAsText(file);
+    const { headers, rows } = parseCSV(text);
+    if (headers.includes(SETTLEMENT_ORDER_COL)) {
+      settlementFileCount++;
+      const amountCol = pickSettlementAmountCol(headers);
+      rows.forEach(row => {
+        const no = (row[SETTLEMENT_ORDER_COL] || '').toString().trim();
+        if (!no) return;
+        settlementMap.set(no, amountCol ? parseAmount(row[amountCol]) : null);
+      });
+    } else {
+      allRows = allRows.concat(rows);
+    }
+  }
+
+  // 前月の決済CSV：SENDPOINT列の受注番号を「先月決済済み」として集計から除外するための一覧にする
+  const prevSet = new Set();
+  const prevBadFiles = [];
+  for (const file of loadedPrevFiles) {
+    const text = await readFileAsText(file);
+    const { headers, rows } = parseCSV(text);
+    if (!headers.includes(SETTLEMENT_ORDER_COL)) { prevBadFiles.push(file.name); continue; }
+    rows.forEach(row => {
+      const no = (row[SETTLEMENT_ORDER_COL] || '').toString().trim();
+      if (no) prevSet.add(no);
+    });
+  }
+
+  const hasSettlement = settlementMap.size > 0;
+
+  // 受注番号で重複除去（同一注文の商品別明細行を1件に統合）
+  const seen = new Set();
+  const deduped = [];
+  allRows.forEach(row => {
+    const no = row['受注番号'];
+    if (no && !seen.has(no)) { seen.add(no); deduped.push(row); }
+  });
+
+  // 納品日による絞り込みは行わない。
+  // 北條製餡・吉川食品・矢野食品（会員ID: 14913,14914,14915）宛の注文はメーカー向けのため除外する。
+  const candidateBase = deduped.filter(r => {
+    const memberId = (r['Bカート会員ID'] || '').toString().trim();
+    return !EXCLUDED_MEMBER_IDS.includes(memberId) &&
+      TARGET_PAYMENTS.some(p => (r['決済方法']||'').includes(p));
+  });
+  // 前月決済済みの受注を除外
+  const prevExcluded = candidateBase.filter(r => prevSet.has(r['受注番号']));
+  const candidateOrders = candidateBase.filter(r => !prevSet.has(r['受注番号']));
+
+  let filtered = candidateOrders;
+  let missingSettlement = [];   // 月末用CSVにあるが決済がない受注
+  let missingMonthEnd = [];     // 決済はあるが月末用CSVにない受注
+  let amountMismatch = [];      // 受注総額と決済金額が違う受注
+
+  if (hasSettlement) {
+    const candidateNoSet = new Set(candidateOrders.map(r => r['受注番号']));
+    filtered = candidateOrders.filter(r => settlementMap.has(r['受注番号']));
+    missingSettlement = candidateOrders.filter(r => !settlementMap.has(r['受注番号']));
+    settlementMap.forEach((amount, no) => {
+      if (!candidateNoSet.has(no)) missingMonthEnd.push({ no, amount });
+    });
+    filtered.forEach(r => {
+      const settleAmount = settlementMap.get(r['受注番号']);
+      const orderTotal = parseAmount(r['受注総額']);
+      if (settleAmount !== null && settleAmount !== orderTotal) {
+        amountMismatch.push({ no: r['受注番号'], company: r['会社名'], orderTotal, settleAmount });
+      }
+    });
+  }
+
+  document.getElementById('debugArea').textContent =
+    `取得: ${allRows.length}行 / 重複削除: ${deduped.length}件 / クレジット対象: ${candidateOrders.length}件` +
+    (hasSettlement ? ` / 決済CSV読込: ${settlementFileCount}ファイル・${settlementMap.size}件 / 決済一致: ${filtered.length}件` : '');
+
+  document.getElementById('downloadRow').style.display = 'none';
+
+  if (filtered.length === 0) {
+    document.getElementById('resultArea').innerHTML = '<div class="card"><p style="color:#888;font-size:14px;">該当データがありません。CSVの内容・決済方法を確認してください。</p></div>';
+    btn.disabled = false; btn.textContent = '集計を実行'; return;
+  }
+
+  // 売上合計（税込）は「受注総額」列の合計を正とする。「税率別受注総額」はあくまで8%/10%内訳の参考情報。
+  // 内訳が読み取れない、または8%分+10%分が受注総額と一致しない注文は「税率不明」として別枠にする（金額は合計に含める）。
+  const summary = {};
+  TARGET_PAYMENTS.forEach(pm => { summary[pm] = { count:0, total:0, inc8:0, inc10:0, unknownAmount:0, unknownOrders:[], rows:[] }; });
+
+  const allUnknownOrders = [];
+  const monthly = {}; // 'YYYY-MM' -> { count, total }
+
+  filtered.forEach(row => {
+    const pm = TARGET_PAYMENTS.find(p => (row['決済方法']||'').includes(p));
+    if (!pm) return;
+    const orderTotal = parseAmount(row['受注総額']);
+    const { t8, t10, matchedAny } = parseTaxRaw(row['税率別受注総額']);
+    // 受注総額が0円の注文（不出・キャンセル等）は内訳を確認する実害がないため警告対象から除外
+    const isUnknown = orderTotal !== 0 && (!matchedAny || (t8 + t10) !== orderTotal);
+
+    row['_受注総額'] = orderTotal;
+    row['_税込8%金額'] = isUnknown ? '' : t8;
+    row['_税込10%金額'] = isUnknown ? '' : t10;
+    row['_税率不明'] = isUnknown ? '税率不明' : '';
+
+    summary[pm].count++;
+    summary[pm].total += orderTotal; // 常に受注総額を正として合算
+    summary[pm].rows.push(row);
+
+    if (isUnknown) {
+      summary[pm].unknownAmount += orderTotal;
+      summary[pm].unknownOrders.push(row);
+      allUnknownOrders.push({ pm, row });
+    } else {
+      summary[pm].inc8 += t8;
+      summary[pm].inc10 += t10;
+    }
+
+    const mo = parseDeliveryMonth(row['納品日']) || '不明';
+    monthly[mo] = monthly[mo] || { count: 0, total: 0 };
+    monthly[mo].count++;
+    monthly[mo].total += orderTotal;
+  });
+
+  // 税抜金額は、内訳が正常な注文の合計額から最後に1回だけ算出（丸め誤差の積み上げを防止）
+  TARGET_PAYMENTS.forEach(pm => {
+    const v = summary[pm];
+    v.ex8 = Math.round(v.inc8 / 1.08);
+    v.ex10 = Math.round(v.inc10 / 1.10);
+  });
+
+  const grandInc8 = Object.values(summary).reduce((s,v)=>s+v.inc8,0);
+  const grandInc10 = Object.values(summary).reduce((s,v)=>s+v.inc10,0);
+  const grandEx8 = Object.values(summary).reduce((s,v)=>s+v.ex8,0);
+  const grandEx10 = Object.values(summary).reduce((s,v)=>s+v.ex10,0);
+  const grandTotal = Object.values(summary).reduce((s,v)=>s+v.total,0);
+  const grandCount = Object.values(summary).reduce((s,v)=>s+v.count,0);
+  const grandUnknown = Object.values(summary).reduce((s,v)=>s+v.unknownAmount,0);
+
+  const trows = TARGET_PAYMENTS.map(pm => {
+    const v = summary[pm];
+    return `<tr>
+      <td>${pm}</td><td>${v.count}</td>
+      <td>${fmt(v.inc8)}</td><td>${fmt(v.inc10)}</td>
+      <td>${fmt(v.ex8)}</td><td>${fmt(v.ex10)}</td>
+      <td>${v.unknownAmount ? fmt(v.unknownAmount) : '-'}</td>
+      <td><strong>${fmt(v.total)}</strong></td>
+    </tr>`;
+  }).join('');
+
+  const monthlyRows = Object.keys(monthly).sort().map(mo => `<tr>
+    <td>${mo === '不明' ? '納品日不明' : mo.replace('-', '年') + '月'}</td>
+    <td>${monthly[mo].count}</td>
+    <td>${fmt(monthly[mo].total)}</td>
+  </tr>`).join('');
+
+  let html = `
+  <div class="summary-grid">
+    <div class="summary-card"><div class="label">集計件数</div><div class="value">${grandCount.toLocaleString()}件</div></div>
+    <div class="summary-card"><div class="label">税込8%合計</div><div class="value">${fmt(grandInc8)}</div></div>
+    <div class="summary-card"><div class="label">税込10%合計</div><div class="value">${fmt(grandInc10)}</div></div>
+    <div class="summary-card"><div class="label">税込合計（受注総額ベース）</div><div class="value">${fmt(grandTotal)}</div></div>
+    <div class="summary-card${grandUnknown ? ' warn-card' : ''}"><div class="label">うち税率不明</div><div class="value">${fmt(grandUnknown)}</div></div>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden;">
+    <div class="result-header">
+      <h2>クレジット売上 税率別集計 — ${year}年${month}月分</h2>
+      <p>納品日では絞り込んでいません（重複除去後の全受注を集計）${hasSettlement ? '　決済CSVと照合済み' : ''}</p>
+    </div>
+    <table>
+      <thead><tr>
+        <th>決済方法</th><th>件数</th><th>税込（8%）</th><th>税込（10%）</th><th>税抜（8%）</th><th>税抜（10%）</th><th>税率不明（税込）</th><th>税込合計</th>
+      </tr></thead>
+      <tbody>
+        ${trows}
+        <tr class="total-row">
+          <td>合計</td><td>${grandCount}</td>
+          <td>${fmt(grandInc8)}</td><td>${fmt(grandInc10)}</td>
+          <td>${fmt(grandEx8)}</td><td>${fmt(grandEx10)}</td>
+          <td>${grandUnknown ? fmt(grandUnknown) : '-'}</td><td>${fmt(grandTotal)}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden;">
+    <div class="result-header">
+      <h2>納品月別の内訳</h2>
+      <p>集計対象の受注を、納品日の月ごとに分けた件数・金額（税込・受注総額ベース）</p>
+    </div>
+    <table>
+      <thead><tr><th>納品月</th><th>件数</th><th>金額（税込）</th></tr></thead>
+      <tbody>${monthlyRows}</tbody>
+    </table>
+  </div>`;
+
+  if (allUnknownOrders.length > 0) {
+    const warnRows = allUnknownOrders.map(({pm, row}) => `<tr>
+      <td>${row['受注番号']||''}</td>
+      <td>${row['会社名']||''}</td>
+      <td>${pm}</td>
+      <td>${fmt(row['_受注総額'])}</td>
+    </tr>`).join('');
+
+    html += `
+    <div class="card warning-card">
+      <h2>⚠️ 税率内訳を確認してください（${allUnknownOrders.length}件・合計 ${fmt(grandUnknown)}）</h2>
+      <p class="lead">以下の注文は「税率別受注総額」列が読み取れない、または8%分＋10%分の合計が受注総額と一致しませんでした（CSVがExcelで開かれて文字化けした等が主な原因です）。金額は売上合計に含めていますが、8%/10%どちらの税率かは手動でBカート管理画面にて確認してください。</p>
+      <table class="warning-table">
+        <thead><tr><th>受注番号</th><th>会社名</th><th>決済方法</th><th>受注総額（税込）</th></tr></thead>
+        <tbody>${warnRows}</tbody>
+      </table>
+    </div>`;
+  }
+
+  if (prevBadFiles.length > 0) {
+    html += `<div class="card warning-card"><h2>⚠️ 前月決済CSVを読み取れませんでした</h2>
+      <p class="lead" style="margin-bottom:0;">${prevBadFiles.join('、')} に SENDPOINT 列が見つかりません。ファイルを確認してください（この分の除外は行われていません）。</p></div>`;
+  }
+  if (loadedPrevFiles.length > 0 && prevBadFiles.length < loadedPrevFiles.length) {
+    const prevRows = prevExcluded.map(r => `<tr>
+      <td>${r['受注番号']||''}</td><td>${r['会社名']||''}</td><td>${fmt(parseAmount(r['受注総額']))}</td>
+    </tr>`).join('');
+    html += `
+    <div class="card info-card">
+      <h2>✅ 前月決済済みとして除外した受注（${prevExcluded.length}件・合計 ${fmt(prevExcluded.reduce((s,r)=>s+parseAmount(r['受注総額']),0))}）</h2>
+      <p class="lead">前月の決済CSV（${prevSet.size}件）にある受注番号を、集計から自動で除外しました。</p>
+      ${prevExcluded.length ? `<table class="warning-table"><thead><tr><th>受注番号</th><th>会社名</th><th>受注総額（税込）</th></tr></thead><tbody>${prevRows}</tbody></table>` : ''}
+    </div>`;
+  }
+
+  if (hasSettlement) {
+    if (missingSettlement.length > 0) {
+      const rows_ = missingSettlement.map(r => `<tr>
+        <td>${r['受注番号']||''}</td><td>${r['会社名']||''}</td><td>${fmt(parseAmount(r['受注総額']))}</td>
+      </tr>`).join('');
+      html += `
+      <div class="card warning-card">
+        <h2>⚠️ 月末用CSVにあるが決済CSVにない受注（${missingSettlement.length}件）</h2>
+        <p class="lead">決済が確認できていない可能性があります。内容を確認してください。</p>
+        <table class="warning-table">
+          <thead><tr><th>受注番号</th><th>会社名</th><th>受注総額（税込）</th></tr></thead>
+          <tbody>${rows_}</tbody>
+        </table>
+      </div>`;
+    }
+    if (missingMonthEnd.length > 0) {
+      const rows_ = missingMonthEnd.map(x => `<tr>
+        <td>${x.no}</td><td>${x.amount === null ? '-' : fmt(x.amount)}</td>
+      </tr>`).join('');
+      html += `
+      <div class="card warning-card">
+        <h2>⚠️ 決済CSVにあるが月末用CSVにない受注（${missingMonthEnd.length}件）</h2>
+        <p class="lead">月末用CSVの抽出条件から漏れている可能性があります。内容を確認してください。</p>
+        <table class="warning-table">
+          <thead><tr><th>受注番号</th><th>決済金額</th></tr></thead>
+          <tbody>${rows_}</tbody>
+        </table>
+      </div>`;
+    }
+    if (amountMismatch.length > 0) {
+      const rows_ = amountMismatch.map(x => `<tr>
+        <td>${x.no}</td><td>${x.company||''}</td><td>${fmt(x.orderTotal)}</td><td>${fmt(x.settleAmount)}</td>
+      </tr>`).join('');
+      html += `
+      <div class="card warning-card">
+        <h2>⚠️ 受注総額と決済金額が一致しない受注（${amountMismatch.length}件）</h2>
+        <p class="lead">内容を確認してください。</p>
+        <table class="warning-table">
+          <thead><tr><th>受注番号</th><th>会社名</th><th>受注総額（月末用CSV）</th><th>決済金額（決済CSV）</th></tr></thead>
+          <tbody>${rows_}</tbody>
+        </table>
+      </div>`;
+    }
+    if (missingSettlement.length === 0 && missingMonthEnd.length === 0 && amountMismatch.length === 0) {
+      html += `
+      <div class="card info-card">
+        <h2>✅ 決済CSVとの照合：不一致なし</h2>
+        <p class="lead" style="margin-bottom:0;">月末用CSVと決済CSVの受注番号・金額はすべて一致しました。</p>
+      </div>`;
+    }
+  }
+
+  document.getElementById('resultArea').innerHTML = html;
+
+  // ダウンロード機能用に保持
+  lastFiltered = filtered;
+  lastSummary = summary;
+  lastYearMonth = { year, month };
+  lastDiffs = { missingSettlement, missingMonthEnd, amountMismatch, prevExcluded };
+  document.getElementById('downloadRow').style.display = 'flex';
+
+  btn.disabled = false; btn.textContent = '集計を実行';
+}
+
+// ---- ダウンロード機能 ----
+
+function csvEscape(val) {
+  const s = (val === undefined || val === null) ? '' : String(val);
+  if (/[",\n\r]/.test(s)) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+function downloadMergedCsv() {
+  if (!lastFiltered.length) return;
+  // 元の列に加えて、内部計算用に付与した列（受注総額・税込8%/10%金額・税率不明フラグ）も出力する
+  const baseHeaders = Object.keys(lastFiltered[0]).filter(h => !h.startsWith('_'));
+  const headers = [...baseHeaders, '税込8%金額', '税込10%金額', '税率不明フラグ'];
+
+  const lines = [headers.map(csvEscape).join(',')];
+  lastFiltered.forEach(row => {
+    const vals = baseHeaders.map(h => csvEscape(row[h]));
+    vals.push(csvEscape(row['_税込8%金額']));
+    vals.push(csvEscape(row['_税込10%金額']));
+    vals.push(csvEscape(row['_税率不明']));
+    lines.push(vals.join(','));
+  });
+
+  const csvText = '﻿' + lines.join('\r\n');
+  const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `credit_data${lastYearMonth.year}${lastYearMonth.month}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function downloadExcelReport() {
+  if (!lastSummary) return;
+  const wb = XLSX.utils.book_new();
+
+  // サマリーシート
+  const summaryAoa = [
+    ['決済方法', '件数', '税込8%', '税込10%', '税抜8%', '税抜10%', '税率不明(税込)', '税込合計(受注総額ベース)']
+  ];
+  let gCount=0, gInc8=0, gInc10=0, gEx8=0, gEx10=0, gUnknown=0, gTotal=0;
+  TARGET_PAYMENTS.forEach(pm => {
+    const v = lastSummary[pm];
+    summaryAoa.push([pm, v.count, v.inc8, v.inc10, v.ex8, v.ex10, v.unknownAmount, v.total]);
+    gCount+=v.count; gInc8+=v.inc8; gInc10+=v.inc10; gEx8+=v.ex8; gEx10+=v.ex10; gUnknown+=v.unknownAmount; gTotal+=v.total;
+  });
+  summaryAoa.push(['合計', gCount, gInc8, gInc10, gEx8, gEx10, gUnknown, gTotal]);
+  const summarySheet = XLSX.utils.aoa_to_sheet(summaryAoa);
+  XLSX.utils.book_append_sheet(wb, summarySheet, 'サマリー');
+
+  // 明細シート（8%/10%税込内訳＋税率不明フラグ）
+  const detailCols = ['受注番号','会社名','決済確認日','納品日','対応状況','Bカート会員ID','_受注総額','_税込8%金額','_税込10%金額','_税率不明','メモ'];
+  const detailLabels = ['受注番号','会社名','決済確認日','納品日','対応状況','Bカート会員ID','受注総額(税込)','税込8%金額','税込10%金額','税率不明フラグ','メモ'];
+
+  TARGET_PAYMENTS.forEach(pm => {
+    const v = lastSummary[pm];
+    const aoa = [detailLabels];
+    v.rows.forEach(row => {
+      aoa.push(detailCols.map(c => row[c] !== undefined ? row[c] : ''));
+    });
+    aoa.push(['合計','','','','','', v.inc8+v.inc10, v.inc8, v.inc10, '', '']);
+    const sheet = XLSX.utils.aoa_to_sheet(aoa);
+    const sheetName = pm.length > 25 ? pm.substring(0,25) : pm;
+    XLSX.utils.book_append_sheet(wb, sheet, sheetName);
+  });
+
+  // 税率不明の注文だけをまとめた警告シート
+  const allUnknown = [];
+  TARGET_PAYMENTS.forEach(pm => {
+    lastSummary[pm].unknownOrders.forEach(row => allUnknown.push({ pm, row }));
+  });
+  if (allUnknown.length > 0) {
+    const warnAoa = [['受注番号','会社名','決済方法','受注総額(税込)','元の税率別受注総額の値']];
+    allUnknown.forEach(({pm, row}) => {
+      warnAoa.push([row['受注番号'], row['会社名'], pm, row['_受注総額'], row['税率別受注総額']]);
+    });
+    const warnSheet = XLSX.utils.aoa_to_sheet(warnAoa);
+    XLSX.utils.book_append_sheet(wb, warnSheet, '税率不明_要確認');
+  }
+
+  // 前月決済済みとして除外した受注
+  if (lastDiffs.prevExcluded && lastDiffs.prevExcluded.length > 0) {
+    const aoa = [['受注番号','会社名','受注総額(税込)']];
+    lastDiffs.prevExcluded.forEach(r => aoa.push([r['受注番号'], r['会社名'], parseAmount(r['受注総額'])]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '前月決済済_除外');
+  }
+
+  // 決済CSVとの不一致シート
+  if (lastDiffs.missingSettlement.length > 0) {
+    const aoa = [['受注番号','会社名','受注総額(税込)']];
+    lastDiffs.missingSettlement.forEach(r => aoa.push([r['受注番号'], r['会社名'], r['_受注総額']]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '決済なし_要確認');
+  }
+  if (lastDiffs.missingMonthEnd.length > 0) {
+    const aoa = [['受注番号','決済金額']];
+    lastDiffs.missingMonthEnd.forEach(x => aoa.push([x.no, x.amount]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '月末CSVなし_要確認');
+  }
+  if (lastDiffs.amountMismatch.length > 0) {
+    const aoa = [['受注番号','会社名','受注総額(月末用CSV)','決済金額(決済CSV)']];
+    lastDiffs.amountMismatch.forEach(x => aoa.push([x.no, x.company, x.orderTotal, x.settleAmount]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '金額不一致_要確認');
+  }
+
+  XLSX.writeFile(wb, `${lastYearMonth.year}${lastYearMonth.month}_クレジット税率別集計.xlsx`);
+}
+</script>
+</body>
+</html>
